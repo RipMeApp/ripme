@@ -31,6 +31,16 @@ public class HotpicRipperTest extends RippersTest {
     }
 
     @Test
+    public void testSafeNameNoTrailingSpace() throws IOException, URISyntaxException {
+        // Title whose 99th character is a space: the folder name must not end in a space or dot.
+        String title = "x".repeat(98) + " tail #tag.";
+        String name = HotpicRipper.safeName(title);
+        Assertions.assertTrue(name.length() <= 99);
+        Assertions.assertFalse(name.endsWith(" ") || name.endsWith("."));
+        Assertions.assertEquals("x".repeat(98), name);
+    }
+
+    @Test
     @Tag("flaky")
     public void testAlbumRip() throws IOException, URISyntaxException {
         testRipper(new HotpicRipper(new URI("https://hotpic3.cc/album/A9rPuhN0nDtPw").toURL()));

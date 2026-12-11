@@ -101,7 +101,7 @@ public class HotpicRipper extends AbstractHTMLRipper {
                 if (manifest != null) {
                     String title = manifest.getJSONObject("album").optString("title", "").trim();
                     if (!title.isEmpty()) {
-                        return getHost() + "_" + getGID(url) + "_" + title;
+                        return safeName(getHost() + "_" + getGID(url) + "_" + title);
                     }
                 }
             } catch (IOException e) {
@@ -109,6 +109,18 @@ public class HotpicRipper extends AbstractHTMLRipper {
             }
         }
         return super.getAlbumTitle(url);
+    }
+
+    /**
+     * Folder-safe name that already fits RipMe's 99-char limit. Utils.filesystemSafe truncates
+     * after trimming, which can leave a trailing space or dot; Windows rejects such paths.
+     */
+    public static String safeName(String name) {
+        String safe = Utils.filesystemSafe(name);
+        if (safe.length() > 99) {
+            safe = safe.substring(0, 99);
+        }
+        return safe.replaceAll("[ .]+$", "");
     }
 
     private static JSONObject getManifest(Document page) {
@@ -177,7 +189,7 @@ public class HotpicRipper extends AbstractHTMLRipper {
                         title = albumId + "_" + t;
                     }
                 }
-                String subdir = Utils.filesystemSafe(title);
+                String subdir = safeName(title);
                 for (String file : getAlbumFiles(albumPage)) {
                     subdirs.put(file, subdir);
                     result.add(file);
