@@ -179,7 +179,7 @@ public class HotpicRipper extends AbstractHTMLRipper {
             }
             try {
                 sleep(500);
-                Document albumPage = Http.url(albumUrl).referrer(page.location()).get();
+                Document albumPage = fetchWithRetry(albumUrl, page.location());
                 String albumId = albumUrl.replaceAll(".*/album/([^/?#]+).*", "$1");
                 String title = albumId;
                 JSONObject manifest = getManifest(albumPage);
@@ -204,6 +204,24 @@ public class HotpicRipper extends AbstractHTMLRipper {
         return result;
     }
 
+    /**
+     * Http retries failed requests, but not a connection the server closes while the body is
+     * being read ("closed"), which happens now and then on long listing rips.
+     */
+    private Document fetchWithRetry(String url, String referrer) throws IOException {
+        IOException last = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                return Http.url(url).referrer(referrer).get();
+            } catch (IOException e) {
+                last = e;
+                logger.warn("Attempt " + attempt + " to load " + url + " failed: " + e.getMessage());
+                sleep(2000 * attempt);
+            }
+        }
+        throw last;
+    }
+
     @Override
     public Document getNextPage(Document page) throws IOException, URISyntaxException {
         if (kind(this.url).equals("album")) {
@@ -214,7 +232,7 @@ public class HotpicRipper extends AbstractHTMLRipper {
                 String next = a.absUrl("href");
                 if (!next.isEmpty() && !next.endsWith("#")) {
                     sleep(1000);
-                    return Http.url(next).referrer(page.location()).get();
+                    return fetchWithRetry(next, page.location());
                 }
             }
         }
