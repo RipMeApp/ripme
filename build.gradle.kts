@@ -119,6 +119,16 @@ tasks.test {
   finalizedBy(tasks.jacocoTestReport) // report is always generated after tests run
 }
 
+// Gradle 9 no longer gives registered Test tasks the test source set's classes and
+// classpath by convention; without these they find nothing to run (NO-SOURCE).
+tasks.withType<Test>().matching { it.name != "test" }.configureEach {
+  testClassesDirs = sourceSets.test.get().output.classesDirs
+  classpath = sourceSets.test.get().runtimeClasspath
+  testLogging {
+    showStackTraces = true
+  }
+}
+
 tasks.register<Test>("testAll") {
   useJUnitPlatform {
     includeTags("any()", "none()")
