@@ -40,6 +40,7 @@ class DownloadFileThread implements Runnable {
     private final int TIMEOUT;
 
     private final int retrySleep;
+    private final int retryBackoffMultiplier;
 
     public DownloadFileThread(TokenedUrlGetter tug, RipUrlId ripUrlId, Path directory, String filename, AbstractRipper observer, Boolean getFileExtFromMIME) {
         super();
@@ -48,15 +49,17 @@ class DownloadFileThread implements Runnable {
         this.directory = directory;
         this.filename = filename;
         this.observer = observer;
-        this.retries = Utils.getConfigInteger("download.retries", 1);
+        this.retries = Utils.getConfigInteger("download.retries", 3);
         this.TIMEOUT = Utils.getConfigInteger("download.timeout", 60000);
-        this.retrySleep = Utils.getConfigInteger("download.retry.sleep", 0);
+        this.retrySleep = Utils.getConfigInteger("download.retry.sleep", 1000);
+        this.retryBackoffMultiplier = Utils.getConfigInteger("download.retry.backoff.multiplier", 2);
         this.getFileExtFromMIME = getFileExtFromMIME;
     }
 
     public void setReferrer(String referrer) {
         this.referrer = referrer;
     }
+
 
     public void setCookies(Map<String, String> cookies) {
         this.cookies = cookies;
@@ -206,11 +209,11 @@ class DownloadFileThread implements Runnable {
                     return; // Not retriable, drop out.
                 }
                 if (statusCode / 100 == 5) { // 5xx errors
-                    observer.downloadErrored(ripUrlId, Utils.getLocalizedString("retriable.status.code") + " " + statusCode
+                    logger.warn("[!] " + Utils.getLocalizedString("retriable.status.code") + " " + statusCode
                             + " while downloading " + url.toExternalForm());
-                    logger.debug("Retriable status code {} while downloading {}", statusCode, url);
-                    continue; // retry
+                    throw new HttpStatusException("Retriable status code " + statusCode, statusCode, url.toExternalForm());
                 }
+
                 if (huc.getContentLength() == 503 && url.getHost().endsWith("imgur.com")) {
                     // Imgur image with 503 bytes is "404"
                     logger.error("[!] Imgur image is 404 (503 bytes long): " + url);
@@ -331,13 +334,10 @@ class DownloadFileThread implements Runnable {
                 fos.close();
                 break; // Download successful: break out of infinite loop
             } catch (SocketTimeoutException timeoutEx) {
-                // Handle the timeout
-                logger.error("[!] " + url.toExternalForm() + " timedout!");
-                // Download failed, break out of loop
-                break;
+                logger.warn("[!] " + url.toExternalForm() + " timed out (attempt " + tries + "/" + (this.retries + 1) + ")");
             } catch (HttpStatusException hse) {
                 logger.debug(Utils.getLocalizedString("http.status.exception"), hse);
-                logger.error("[!] HTTP status " + hse.getStatusCode() + " while downloading from " + hse.getUrl());
+                logger.warn("[!] HTTP status " + hse.getStatusCode() + " while downloading from " + hse.getUrl());
                 if (hse.getStatusCode() == 404 && Utils.getConfigBoolean("errors.skip404", false)) {
                     observer.downloadErrored(ripUrlId,
                             "HTTP status code " + hse.getStatusCode() + " while downloading " + url.toExternalForm());
@@ -350,24 +350,35 @@ class DownloadFileThread implements Runnable {
                     return;
                 }
                 logger.debug("IOException", e);
-                logger.error("[!] " + Utils.getLocalizedString("exception.while.downloading.file") + ": " + url + " - "
+                logger.warn("[!] " + Utils.getLocalizedString("exception.while.downloading.file") + ": " + url + " - "
                         + e.getMessage());
-                observer.downloadErrored(ripUrlId, e.getMessage());
-                return;
             } catch (URISyntaxException e) {
-                logger.debug("IOException", e);
+                logger.debug("URISyntaxException", e);
                 logger.error("[!] " + Utils.getLocalizedString("exception.while.downloading.file") + ": " + url + " - "
                         + e.getMessage());
                 observer.downloadErrored(ripUrlId, Utils.getLocalizedString("exception.while.downloading.file"));
                 return;
-            } catch (NullPointerException npe){
-
+            } catch (NullPointerException npe) {
                 logger.error("[!] " + Utils.getLocalizedString("failed.to.download") + " for URL " + url);
                 observer.downloadErrored(ripUrlId,
                         Utils.getLocalizedString("failed.to.download") + " " + url.toExternalForm());
                 return;
-
             }
+
+            if (tries > this.retries) {
+                logger.error("[!] " + Utils.getLocalizedString("exceeded.maximum.retries") + " (" + this.retries
+                        + ") for URL " + url);
+                observer.downloadErrored(ripUrlId,
+                        Utils.getLocalizedString("failed.to.download") + " " + url.toExternalForm());
+                return;
+            } else {
+                long backoffMs = (long) (retrySleep * Math.pow(retryBackoffMultiplier, tries - 1));
+                logger.info("[!] Retrying download for {} (retry {}/{}) in {}ms", url, tries, this.retries, backoffMs);
+                if (backoffMs > 0) {
+                    Utils.sleep(backoffMs);
+                }
+            }
+
             if (tries > this.retries) {
                 logger.error("[!] " + Utils.getLocalizedString("exceeded.maximum.retries") + " (" + this.retries
                         + ") for URL " + url);
