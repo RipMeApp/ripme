@@ -7,6 +7,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -259,7 +260,10 @@ public class FlickrRipper extends AbstractHTMLRipper {
                     logger.info(i);
                     JSONObject data = (JSONObject) pictures.get(i);
                     try {
-                        addURLToDownload(getLargestImageURL(data.getString("id"), apiKey));
+                        URL largestImageURL = getLargestImageURL(data.getString("id"), apiKey);
+                        if (largestImageURL != null) {
+                            addURLToDownload(largestImageURL);
+                        }
                     } catch (MalformedURLException | URISyntaxException e) {
                         logger.error("Flickr MalformedURLException: " + e.getMessage());
                     }
@@ -284,16 +288,10 @@ public class FlickrRipper extends AbstractHTMLRipper {
     }
 
     private URL getLargestImageURL(String imageID, String apiKey) throws MalformedURLException, URISyntaxException {
-        TreeMap<Integer, String> imageURLMap = new TreeMap<>();
-
         try {
             URL imageAPIURL = new URI("https://www.flickr.com/services/rest/?method=flickr.photos.getSizes&api_key=" + apiKey + "&photo_id=" + imageID + "&format=json&nojsoncallback=1").toURL();
-            JSONArray imageSizes = new JSONObject(Http.url(imageAPIURL).ignoreContentType().get().text()).getJSONObject("sizes").getJSONArray("size");
-            for (int i = 0; i < imageSizes.length(); i++) {
-                JSONObject imageInfo = imageSizes.getJSONObject(i);
-                imageURLMap.put(imageInfo.getInt("width") * imageInfo.getInt("height"), imageInfo.getString("source"));
-            }
-
+            JSONObject apiResponse = new JSONObject(Http.url(imageAPIURL).ignoreContentType().get().text());
+            return parseLargestImageURL(apiResponse);
         } catch (org.json.JSONException e) {
             logger.error("Error in  parsing of Flickr API: " + e.getMessage());
         } catch (MalformedURLException e) {
@@ -302,6 +300,27 @@ public class FlickrRipper extends AbstractHTMLRipper {
             logger.error("IOException while looking at image sizes: " + e.getMessage());
         }
 
-        return new URI(imageURLMap.lastEntry().getValue()).toURL();
+        return null;
+    }
+
+    /**
+     * Parses a Flickr {@code flickr.photos.getSizes} API response and returns the URL of the largest image.
+     *
+     * @param apiResponse JSON response from the Flickr getSizes API
+     * @return URL of the largest available image, or {@code null} if no sizes are present
+     */
+    public static URL parseLargestImageURL(JSONObject apiResponse) throws MalformedURLException, URISyntaxException {
+        TreeMap<Integer, String> imageURLMap = new TreeMap<>();
+        JSONArray imageSizes = apiResponse.getJSONObject("sizes").getJSONArray("size");
+        for (int i = 0; i < imageSizes.length(); i++) {
+            JSONObject imageInfo = imageSizes.getJSONObject(i);
+            imageURLMap.put(imageInfo.getInt("width") * imageInfo.getInt("height"), imageInfo.getString("source"));
+        }
+
+        Map.Entry<Integer, String> largestEntry = imageURLMap.lastEntry();
+        if (largestEntry == null) {
+            return null;
+        }
+        return new URI(largestEntry.getValue()).toURL();
     }
 }
