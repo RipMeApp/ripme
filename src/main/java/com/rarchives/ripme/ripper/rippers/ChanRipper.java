@@ -192,9 +192,8 @@ public class ChanRipper extends AbstractHTMLRipper {
         }
 
         throw new MalformedURLException(
-                "Expected *chan URL formats: "
-                        + ".*/@/(res|thread)/####.html"
-                        + " Got: " + u);
+        "Paste the URL of a single thread. RipMe cannot download an entire board. "
+                + "Received: " + u);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.rarchives.ripme.tst.ripper.rippers;
 
 import java.io.IOException;
+import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -18,6 +19,26 @@ import com.rarchives.ripme.ripper.rippers.ripperhelpers.ChanSite;
 import com.rarchives.ripme.utils.Http;
 
 public class ChanRipperTest extends RippersTest {
+    @Test
+    public void testBoardUrlExplainsHowToSelectAThread() throws IOException {
+        URL board = URI.create("https://boards.4channel.org/g/").toURL();
+        ChanRipper ripper = new ChanRipper(board);
+
+        MalformedURLException error = Assertions.assertThrows(
+                MalformedURLException.class,
+                () -> ripper.getGID(board));
+
+        Assertions.assertTrue(error.getMessage().contains("single thread"));
+        Assertions.assertTrue(error.getMessage().contains("entire board"));
+        Assertions.assertTrue(error.getMessage().contains(board.toExternalForm()));
+    }
+
+    @Test
+    public void testThreadUrlReturnsThreadId() throws IOException {
+        URL thread = URI.create("https://boards.4channel.org/g/thread/12345").toURL();
+        Assertions.assertEquals("12345", new ChanRipper(thread).getGID(thread));
+    }
+
     @Test
     @Tag("flaky")
     public void testChanURLPasses() throws IOException, URISyntaxException {
