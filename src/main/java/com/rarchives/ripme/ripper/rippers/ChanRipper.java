@@ -192,8 +192,8 @@ public class ChanRipper extends AbstractHTMLRipper {
         }
 
         throw new MalformedURLException(
-        "Paste the URL of a single thread. RipMe cannot download an entire board. "
-                + "Received: " + u);
+                "Paste the URL of a single thread. RipMe cannot download an entire board. "
+                        + "Received: " + u);
     }
 
     @Override
